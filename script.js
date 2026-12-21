@@ -12,20 +12,21 @@ addEventListener('hashchange', markCurrent);
 markCurrent();
 
 // Name appears as flickering nucleotides that settle, in random order, into letters.
+// Plays on load and again whenever the pointer enters the name.
 function sequenceName(el) {
     const name = el.textContent;
     el.setAttribute('aria-label', name);
     el.textContent = '';
 
-    let hidden = [];
+    const letters = [];
     for (const char of name) {
         const span = document.createElement('span');
         span.textContent = char;
         el.append(span);
-        if (char !== ' ') hidden.push({ span, char, order: Math.random() });
+        if (char !== ' ') letters.push({ span, char });
     }
-    hidden.sort((a, b) => a.order - b.order);
 
+    let hidden = [];
     const flicker = () => {
         for (const { span } of hidden) {
             const base = 'ATCG'[Math.floor(Math.random() * 4)];
@@ -33,19 +34,29 @@ function sequenceName(el) {
             span.className = `nucleotide-${base}`;
         }
     };
-    flicker();
-    const timer = setInterval(flicker, 100);
 
-    let delay = 80;
-    const reveal = () => {
-        const { span, char } = hidden.shift();
-        span.textContent = char;
-        span.className = '';
-        if (!hidden.length) return clearInterval(timer);
-        delay += 30; // each letter takes a little longer than the last
+    const play = () => {
+        if (hidden.length) return; // already running
+        hidden = letters
+            .map(letter => ({ ...letter, order: Math.random() }))
+            .sort((a, b) => a.order - b.order);
+        flicker();
+        const timer = setInterval(flicker, 100);
+
+        let delay = 80;
+        const reveal = () => {
+            const { span, char } = hidden.shift();
+            span.textContent = char;
+            span.className = '';
+            if (!hidden.length) return clearInterval(timer);
+            delay += 30; // each letter takes a little longer than the last
+            setTimeout(reveal, delay);
+        };
         setTimeout(reveal, delay);
     };
-    setTimeout(reveal, delay);
+
+    el.addEventListener('mouseenter', play);
+    play();
 }
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     sequenceName(document.getElementById('dna-text'));
