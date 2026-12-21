@@ -54,7 +54,7 @@ a:hover { color: #c4dbff; }
 
 header { margin-bottom: 2rem; }
 
-h1, h2, nav a { text-transform: uppercase; letter-spacing: .06em; }
+h1, nav a { text-transform: uppercase; letter-spacing: .06em; }
 h1, nav a { font-family: "iA Writer Quattro", ui-monospace, monospace; }
 
 h1 { font-size: clamp(1.5rem, 7vw, 2.5rem); line-height: 1.2; white-space: pre; }
