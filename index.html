@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&display=swap">
     <link rel="stylesheet" href="styles.css">
+    <script src="photos.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 
@@ -19,8 +20,7 @@
       2. a section in <main>:   <section id="music"><h2>Music</h2>…</section>
     Keep both lists in the same order; accent colors (A, T, C, G) cycle by position.
 
-    Before adding a photo, export it from Photos with location info turned off
-    and at a "Large" size or smaller. Originals embed GPS coordinates.
+    Photos come from photos.js. To add some, see the top of add_photos.py.
 -->
 <body>
     <header>
@@ -37,7 +37,7 @@
     <main>
         <section id="about">
             <h2>About</h2>
-            <img class="portrait" src="images/belgium.jpeg" alt="Jeffrey in sunglasses beside a canal in Belgium" width="176" height="176">
+            <button class="portrait" title="Next photo"></button>
             <p>
                 I'm a second year MS student studying Computational Biology at Carnegie Mellon University,
                 interested in cancer biology, machine learning, big data representation, and user oriented design.
@@ -65,24 +65,12 @@
 
         <section id="food">
             <h2>Food</h2>
-            <!-- Replace each .blank with: <img src="images/food/ramen.jpeg" alt="Bowl of ramen" loading="lazy"> -->
-            <div class="photos">
-                <figure><div class="blank"></div><figcaption>Caption goes here</figcaption></figure>
-                <figure><div class="blank"></div><figcaption>Caption goes here</figcaption></figure>
-                <figure><div class="blank"></div><figcaption>Caption goes here</figcaption></figure>
-                <figure><div class="blank"></div><figcaption>Caption goes here</figcaption></figure>
-            </div>
+            <div class="photos" data-album="food"></div>
         </section>
 
         <section id="gallery">
             <h2>Gallery</h2>
-            <!-- Same as Food. .natural keeps each photo's own shape instead of cropping; captions are optional. -->
-            <div class="photos natural">
-                <figure><div class="blank"></div></figure>
-                <figure><div class="blank" style="aspect-ratio: 3/4"></div></figure>
-                <figure><div class="blank" style="aspect-ratio: 3/4"></div></figure>
-                <figure><div class="blank"></div></figure>
-            </div>
+            <div class="photos" data-album="gallery"></div>
         </section>
 
         <section id="thoughts">
@@ -97,5 +85,10 @@
             <p>Nothing here yet.</p>
         </section>
     </main>
+
+    <dialog id="viewer" aria-label="Photo">
+        <figure></figure>
+        <button>Close</button>
+    </dialog>
 </body>
 </html>

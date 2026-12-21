@@ -11,6 +11,11 @@ function markCurrent() {
 addEventListener('hashchange', markCurrent);
 markCurrent();
 
+const shuffled = list => list
+    .map(item => [Math.random(), item])
+    .sort((a, b) => a[0] - b[0])
+    .map(([, item]) => item);
+
 // Flicker one letter through random nucleotides, then settle back.
 function scramble(span, duration) {
     if (span.className) return; // already flickering
@@ -47,8 +52,7 @@ function sequenceName(el) {
     for (const span of letters) span.addEventListener('mouseenter', () => scramble(span, 700));
 
     let delay = 80, settleAt = 0;
-    const shuffled = letters.map(span => [Math.random(), span]).sort((a, b) => a[0] - b[0]);
-    for (const [, span] of shuffled) {
+    for (const span of shuffled(letters)) {
         settleAt += delay;
         delay += 30; // each letter takes a little longer than the last
         scramble(span, settleAt);
@@ -59,3 +63,60 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     // Letter widths are measured up front, so wait for the font (or for it to fail)
     document.fonts.load(`700 1em ${getComputedStyle(name).fontFamily}`).finally(() => sequenceName(name));
 }
+
+// Photos. The lists live in photos.js, which add_photos.py writes.
+function photoImage(album, photo, folder = '') {
+    const img = document.createElement('img');
+    img.loading = folder ? 'lazy' : 'eager';
+    img.alt = photo.text || `Photo from ${photo.date.slice(0, 10)}`;
+    img.src = `images/${album}/${folder}${photo.file}`;
+    return img;
+}
+
+// About: each click shows the next photo of an order shuffled on load
+function portrait(button) {
+    const images = shuffled(PHOTOS.about).map(photo => photoImage('about', photo, 'small/'));
+    button.disabled = images.length < 2;
+    let i = 0;
+    const show = () => {
+        button.replaceChildren(images[i]);
+        images[(i + 1) % images.length].loading = 'eager'; // have the next one ready
+    };
+    button.addEventListener('click', () => {
+        i = (i + 1) % images.length;
+        show();
+    });
+    if (images.length) show();
+}
+portrait(document.querySelector('.portrait'));
+
+// Food and Gallery: newest first; a click enlarges the photo with its text
+const viewer = document.getElementById('viewer');
+let step = () => {}; // moves the open viewer to a neighboring photo
+
+for (const grid of document.querySelectorAll('.photos')) {
+    const { album } = grid.dataset;
+    const photos = PHOTOS[album].toSorted((a, b) => b.date.localeCompare(a.date));
+    if (!photos.length) grid.replaceWith('Nothing here yet.');
+
+    const enlarge = i => {
+        const caption = document.createElement('figcaption');
+        caption.textContent = photos[i].text;
+        viewer.firstElementChild.replaceChildren(photoImage(album, photos[i]), caption);
+        step = by => photos[i + by] && enlarge(i + by);
+        if (!viewer.open) viewer.showModal();
+    };
+    photos.forEach((photo, i) => {
+        const button = document.createElement('button');
+        button.append(photoImage(album, photo, 'small/'));
+        button.addEventListener('click', () => enlarge(i));
+        grid.append(button);
+    });
+}
+
+viewer.addEventListener('click', () => viewer.close()); // anywhere, including the Close button
+viewer.addEventListener('keydown', event => {
+    if (event.key === 'ArrowRight') step(1);
+    if (event.key === 'ArrowLeft') step(-1);
+});
+addEventListener('hashchange', () => viewer.close()); // browser Back while a photo is open
