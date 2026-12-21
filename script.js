@@ -55,5 +55,7 @@ function sequenceName(el) {
     }
 }
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    sequenceName(document.getElementById('dna-text'));
+    const name = document.getElementById('dna-text');
+    // Letter widths are measured up front, so wait for the font (or for it to fail)
+    document.fonts.load(`700 1em ${getComputedStyle(name).fontFamily}`).finally(() => sequenceName(name));
 }
