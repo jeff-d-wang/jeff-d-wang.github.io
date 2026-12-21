@@ -11,52 +11,48 @@ function markCurrent() {
 addEventListener('hashchange', markCurrent);
 markCurrent();
 
-// Name appears as flickering nucleotides that settle, in random order, into letters.
-// Plays on load and again whenever the pointer enters the name.
+// Flicker one letter through random nucleotides, then settle back.
+function scramble(span, duration) {
+    if (span.className) return; // already flickering
+    const char = span.textContent;
+    span.style.width = `${span.getBoundingClientRect().width}px`; // keeps neighbors from shifting
+
+    const flicker = () => {
+        const base = 'ATCG'[Math.floor(Math.random() * 4)];
+        span.textContent = base;
+        span.className = `nucleotide-${base}`;
+    };
+    flicker();
+    const timer = setInterval(flicker, 100);
+    setTimeout(() => {
+        clearInterval(timer);
+        span.textContent = char;
+        span.className = '';
+        span.style.width = '';
+    }, duration);
+}
+
+// On load every letter of the name flickers and they settle in random order.
+// After that, hovering a letter flickers just that one.
 function sequenceName(el) {
     const name = el.textContent;
     el.setAttribute('aria-label', name);
-    el.textContent = '';
-
-    const letters = [];
-    for (const char of name) {
+    el.replaceChildren(...[...name].map(char => {
         const span = document.createElement('span');
         span.textContent = char;
-        el.append(span);
-        if (char !== ' ') letters.push({ span, char });
+        return span;
+    }));
+
+    const letters = [...el.children].filter(span => span.textContent !== ' ');
+    for (const span of letters) span.addEventListener('mouseenter', () => scramble(span, 700));
+
+    let delay = 80, settleAt = 0;
+    const shuffled = letters.map(span => [Math.random(), span]).sort((a, b) => a[0] - b[0]);
+    for (const [, span] of shuffled) {
+        settleAt += delay;
+        delay += 30; // each letter takes a little longer than the last
+        scramble(span, settleAt);
     }
-
-    let hidden = [];
-    const flicker = () => {
-        for (const { span } of hidden) {
-            const base = 'ATCG'[Math.floor(Math.random() * 4)];
-            span.textContent = base;
-            span.className = `nucleotide-${base}`;
-        }
-    };
-
-    const play = () => {
-        if (hidden.length) return; // already running
-        hidden = letters
-            .map(letter => ({ ...letter, order: Math.random() }))
-            .sort((a, b) => a.order - b.order);
-        flicker();
-        const timer = setInterval(flicker, 100);
-
-        let delay = 80;
-        const reveal = () => {
-            const { span, char } = hidden.shift();
-            span.textContent = char;
-            span.className = '';
-            if (!hidden.length) return clearInterval(timer);
-            delay += 30; // each letter takes a little longer than the last
-            setTimeout(reveal, delay);
-        };
-        setTimeout(reveal, delay);
-    };
-
-    el.addEventListener('mouseenter', play);
-    play();
 }
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     sequenceName(document.getElementById('dna-text'));

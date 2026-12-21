@@ -58,6 +58,7 @@ h1, h2, nav a { text-transform: uppercase; letter-spacing: .06em; }
 h1 { font-size: clamp(1.5rem, 7vw, 2.5rem); line-height: 1.2; white-space: pre; }
 #dna-text { color: white; text-decoration: none; }
 #dna-text span { transition: color .3s ease-in-out; }
+#dna-text [class^=nucleotide] { display: inline-flex; justify-content: center; }
 
 .home { display: none; }
 
