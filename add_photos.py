@@ -7,7 +7,8 @@
 
 Published copies are resized and carry no metadata, so no GPS. Originals move to inbox/done/.
 To fix a caption, edit photos.js. To remove a photo, delete its entry there and its two
-files in images/<album>/ and images/<album>/small/.
+files in images/<album>/ and images/<album>/small/ (About has only the small one).
+About photos show as squares; crop them square first (Photos app: Edit > Crop > Square) to pick what shows.
 """
 import json
 import re
@@ -99,12 +100,13 @@ def add(root, album, path):
     text = input(f"  {ALBUMS[album]}: ").strip()
 
     slug = re.sub(r"[^a-z0-9]+", "-", path.stem.lower()).strip("-") or "photo"
-    large = unused(root / "images" / album / f"{taken[:10]}-{slug}.jpg")
-    write_copy(image, LARGE, large)
-    write_copy(image, SMALL, large.parent / "small" / large.name)
+    small = unused(root / "images" / album / "small" / f"{taken[:10]}-{slug}.jpg")
+    write_copy(image, SMALL, small)
+    if album != "about":  # About only ever shows the small size
+        write_copy(image, LARGE, small.parent.parent / small.name)
 
     photos = load(root)
-    photos.setdefault(album, []).append({"file": large.name, "date": taken, "text": text})
+    photos.setdefault(album, []).append({"file": small.name, "date": taken, "text": text})
     save(root, photos)
 
     done = root / "inbox" / "done" / album

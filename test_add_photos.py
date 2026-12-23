@@ -55,4 +55,11 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch("builtins.input", side_effect=["Again"]), patch("sys.stdin.isatty", return_value=False):
         add_photos.main(root)
     assert add_photos.load(root)["food"][-1]["file"] == "2026-03-05-img-1-2.jpg"
+    # About keeps only the small size
+    about = root / "inbox" / "about"
+    sideways.save(about / "me.jpg", exif=exif)
+    with patch("builtins.input", side_effect=["Me"]), patch("sys.stdin.isatty", return_value=False):
+        add_photos.main(root)
+    assert (root / "images" / "about" / "small" / "2026-03-05-me.jpg").exists()
+    assert not (root / "images" / "about" / "2026-03-05-me.jpg").exists()
 print("ok")
