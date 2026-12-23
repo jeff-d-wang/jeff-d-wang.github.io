@@ -8,7 +8,7 @@
 Published copies are resized and carry no metadata, so no GPS. Originals move to inbox/done/.
 To fix a caption, edit photos.js. To remove a photo, delete its entry there and its two
 files in images/<album>/ and images/<album>/small/ (About has only the small one).
-About photos show as squares; crop them square first (Photos app: Edit > Crop > Square) to pick what shows.
+About and Food photos show as squares; crop them square first (Photos app: Edit > Crop > Square) to pick what shows.
 """
 import json
 import re

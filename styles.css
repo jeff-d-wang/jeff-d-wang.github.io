@@ -168,6 +168,7 @@ button:disabled { cursor: default; }
     gap: 1.25rem;
 }
 .photos button { aspect-ratio: 4/3; }
+[data-album="food"] button { aspect-ratio: 1; }
 .photos button:hover img { opacity: .85; }
 
 dialog {
