@@ -70,6 +70,11 @@ const PHOTOS = {
       "file": "2025-11-27-turkey.jpg",
       "date": "2025-11-27 18:25",
       "text": "Turkey wgat it is"
+    },
+    {
+      "file": "2026-02-14-dl.jpg",
+      "date": "2026-02-14 23:17",
+      "text": "License photo"
     }
   ],
   "food": [
@@ -229,5 +234,236 @@ const PHOTOS = {
       "text": "Thanksgiving turkey"
     }
   ],
-  "gallery": []
+  "gallery": [
+    {
+      "file": "2026-09-07-pittsburgh.jpg",
+      "date": "2026-09-07 13:26",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-09-19-pittsburgh.jpg",
+      "date": "2026-09-19 20:30",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-10-13-philadelphia.jpg",
+      "date": "2026-10-13 22:26",
+      "text": "Philadelphia, Pennsylvania"
+    },
+    {
+      "file": "2026-10-14-philadelphia.jpg",
+      "date": "2026-10-14 10:49",
+      "text": "Philadelphia, Pennsylvania"
+    },
+    {
+      "file": "2026-10-15-philadelphia.jpg",
+      "date": "2026-10-15 14:07",
+      "text": "Philadelphia, Pennsylvania"
+    },
+    {
+      "file": "2026-11-29-pittsburgh.jpg",
+      "date": "2026-11-29 17:12",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-12-11-indianapolis.jpg",
+      "date": "2026-12-11 15:47",
+      "text": "Indianapolis, Indiana"
+    },
+    {
+      "file": "2026-12-15-fallingwater.jpg",
+      "date": "2026-12-15 14:54",
+      "text": "Fallingwater, Pennsylvania"
+    },
+    {
+      "file": "2026-12-15-pittsburgh.jpg",
+      "date": "2026-12-15 17:16",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-07-19-turkey-run.jpg",
+      "date": "2026-07-19 10:26",
+      "text": "Turkey Run State Park, Indiana"
+    },
+    {
+      "file": "2026-07-19-turkey-run-2.jpg",
+      "date": "2026-07-19 10:30",
+      "text": "Turkey Run State Park, Indiana"
+    },
+    {
+      "file": "2025-03-05-ghent.jpg",
+      "date": "2025-03-05 11:25",
+      "text": "Ghent, Belgium"
+    },
+    {
+      "file": "2025-03-05-ghent-2.jpg",
+      "date": "2025-03-05 18:48",
+      "text": "Ghent, Belgium"
+    },
+    {
+      "file": "2025-03-06-bruges.jpg",
+      "date": "2025-03-06 15:36",
+      "text": "Bruges, Belgium"
+    },
+    {
+      "file": "2025-03-06-bruges-2.jpg",
+      "date": "2025-03-06 17:57",
+      "text": "Bruges, Belgium"
+    },
+    {
+      "file": "2025-03-06-ghent.jpg",
+      "date": "2025-03-06 20:11",
+      "text": "Ghent, Belgium"
+    },
+    {
+      "file": "2025-03-06-ghent-2.jpg",
+      "date": "2025-03-06 20:20",
+      "text": "Ghent, Belgium"
+    },
+    {
+      "file": "2025-03-07-antwerp.jpg",
+      "date": "2025-03-07 11:25",
+      "text": "Antwerp, Belgium"
+    },
+    {
+      "file": "2025-03-07-antwerp-2.jpg",
+      "date": "2025-03-07 11:26",
+      "text": "Antwerp, Belgium"
+    },
+    {
+      "file": "2025-03-08-antwerp.jpg",
+      "date": "2025-03-08 17:55",
+      "text": "Antwerp, Belgium"
+    },
+    {
+      "file": "2025-04-04-mgh_navy.jpg",
+      "date": "2025-04-04 10:58",
+      "text": "MGH at the Navy Yard @ Boston, Massachusetts"
+    },
+    {
+      "file": "2025-09-07-pittsburgh.jpg",
+      "date": "2025-09-07 19:55",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2025-09-29-pittsburgh.jpg",
+      "date": "2025-09-29 19:10",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-01-01-mexico-city.jpg",
+      "date": "2026-01-01 14:58",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2025-11-19-pittsburgh.jpg",
+      "date": "2025-11-19 13:32",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2025-12-25-mexico-city.jpg",
+      "date": "2025-12-25 17:40",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2025-12-26-mexico-city.jpg",
+      "date": "2025-12-26 14:23",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2025-12-27-mexico-city.jpg",
+      "date": "2025-12-27 13:56",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2025-12-27-mexico-city-2.jpg",
+      "date": "2025-12-27 14:37",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2025-12-28-mexico-city.jpg",
+      "date": "2025-12-28 12:02",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2026-01-01-mexico-city-2.jpg",
+      "date": "2026-01-01 10:42",
+      "text": "Mexico City, Mexico"
+    },
+    {
+      "file": "2026-01-24-pittsburgh.jpg",
+      "date": "2026-01-24 16:06",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-01-26-pittsburgh.jpg",
+      "date": "2026-01-26 18:57",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-01-26-pittsburgh-2.jpg",
+      "date": "2026-01-26 19:06",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-02-22-pittsburgh.jpg",
+      "date": "2026-02-22 17:27",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-02-23-pittsburgh.jpg",
+      "date": "2026-02-23 18:42",
+      "text": "Pittsburgh, Pennsylvania"
+    },
+    {
+      "file": "2026-03-01-fortnite.jpg",
+      "date": "2026-03-01 20:40",
+      "text": "Fort"
+    },
+    {
+      "file": "2026-03-03-new-york.jpg",
+      "date": "2026-03-03 18:33",
+      "text": "New York, New York"
+    },
+    {
+      "file": "2026-06-09-indianapolis.jpg",
+      "date": "2026-06-09 21:02",
+      "text": "Indianapolis, Indiana"
+    },
+    {
+      "file": "2026-06-28-prague.jpg",
+      "date": "2026-06-28 22:45",
+      "text": "Prague, Czechia"
+    },
+    {
+      "file": "2026-07-01-vienna.jpg",
+      "date": "2026-07-01 11:37",
+      "text": "Vienna, Austria"
+    },
+    {
+      "file": "2026-07-01-vienna-2.jpg",
+      "date": "2026-07-01 15:42",
+      "text": "Vienna, Austria"
+    },
+    {
+      "file": "2026-07-02-vienna.jpg",
+      "date": "2026-07-02 15:37",
+      "text": "Vienna, Austria"
+    },
+    {
+      "file": "2026-07-03-budapest.jpg",
+      "date": "2026-07-03 21:16",
+      "text": "Budapest, Hungary"
+    },
+    {
+      "file": "2026-07-04-budapest.jpg",
+      "date": "2026-07-04 14:00",
+      "text": "Budapest, Hungary"
+    },
+    {
+      "file": "2026-07-24-indianapolis.jpg",
+      "date": "2026-07-24 22:22",
+      "text": "Indianapolis, Indiana"
+    }
+  ]
 };
