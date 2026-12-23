@@ -191,6 +191,18 @@ dialog img {
 dialog figcaption { margin: .75rem auto .25rem; max-width: 40rem; }
 dialog button { padding: .25rem .75rem; color: var(--link); text-decoration: underline; }
 
+/* Photo transitions (see animate() in script.js): the browser's default morph and crossfade */
+
+.portrait { view-transition-name: portrait; }
+dialog img { view-transition-name: photo; }
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: 250ms;
+    animation-timing-function: cubic-bezier(.2, 0, 0, 1);
+}
+
 /* Thoughts */
 
 article + article { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--line); }

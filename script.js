@@ -73,6 +73,15 @@ function photoImage(album, photo, folder = '') {
     return img;
 }
 
+// Animates whatever update() changes (timing in styles.css). Browsers without view transitions,
+// and visitors who ask for reduced motion, get an instant switch.
+function animate(update) {
+    const still = !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) return Promise.resolve(update());
+    return document.startViewTransition(update).finished;
+}
+const decoded = img => img.decode().catch(() => {}); // wait for the new photo before animating to it
+
 // About: each click shows the next photo of an order shuffled on load
 function portrait(button) {
     const images = shuffled(PHOTOS.about).map(photo => photoImage('about', photo, 'small/'));
@@ -81,11 +90,12 @@ function portrait(button) {
     const show = () => {
         button.replaceChildren(images[i]);
         images[(i + 1) % images.length].loading = 'eager'; // have the next one ready
+        return decoded(images[i]);
     };
-    button.addEventListener('click', () => {
+    button.addEventListener('click', () => animate(() => {
         i = (i + 1) % images.length;
-        show();
-    });
+        return show();
+    }));
     if (images.length) show();
 }
 portrait(document.querySelector('.portrait'));
@@ -93,28 +103,56 @@ portrait(document.querySelector('.portrait'));
 // Food and Gallery: newest first; a click enlarges the photo with its text
 const viewer = document.getElementById('viewer');
 let step = () => {}; // moves the open viewer to a neighboring photo
+let shown = null;    // grid button of the photo in the viewer
+
+// Opening grows the clicked thumbnail into the viewer (closing shrinks it back) by giving both the same transition name,
+// one at a time: the thumbnail before the change, the viewer photo (styles.css) after it.
+const tag = (button, on) => { if (button) button.style.viewTransitionName = on ? 'photo' : ''; };
 
 for (const grid of document.querySelectorAll('.photos')) {
     const { album } = grid.dataset;
     const photos = PHOTOS[album].toSorted((a, b) => b.date.localeCompare(a.date));
     if (!photos.length) grid.replaceWith('Nothing here yet.');
 
-    const enlarge = i => {
-        const caption = document.createElement('figcaption');
-        caption.textContent = photos[i].text;
-        viewer.firstElementChild.replaceChildren(photoImage(album, photos[i]), caption);
-        step = by => photos[i + by] && enlarge(i + by);
-        if (!viewer.open) viewer.showModal();
-    };
-    photos.forEach((photo, i) => {
+    const buttons = photos.map((photo, i) => {
         const button = document.createElement('button');
         button.append(photoImage(album, photo, 'small/'));
         button.addEventListener('click', () => enlarge(i));
-        grid.append(button);
+        return button;
     });
+    grid.append(...buttons);
+
+    const enlarge = i => {
+        tag(buttons[i], !viewer.open);
+        animate(() => {
+            tag(buttons[i], false);
+            const img = photoImage(album, photos[i]);
+            const caption = document.createElement('figcaption');
+            caption.textContent = photos[i].text;
+            viewer.firstElementChild.replaceChildren(img, caption);
+            if (!viewer.open) viewer.showModal();
+            return decoded(img);
+        });
+        shown = buttons[i];
+        step = by => photos[i + by] && enlarge(i + by);
+    };
 }
 
-viewer.addEventListener('click', () => viewer.close()); // anywhere, including the Close button
+function closeViewer() {
+    if (!viewer.open) return;
+    const button = shown;
+    animate(() => {
+        viewer.close();
+        button.scrollIntoView({ block: 'nearest' }); // the arrows may have moved past the screen
+        tag(button, true);
+    }).finally(() => tag(button, false));
+}
+
+viewer.addEventListener('click', closeViewer); // anywhere, including the Close button
+viewer.addEventListener('cancel', event => { // Esc
+    event.preventDefault();
+    closeViewer();
+});
 viewer.addEventListener('keydown', event => {
     if (event.key === 'ArrowRight') step(1);
     if (event.key === 'ArrowLeft') step(-1);
