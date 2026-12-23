@@ -35,7 +35,10 @@
     box-sizing: border-box;
 }
 
-html { background: var(--bg); }
+html {
+    background: var(--bg);
+    scrollbar-gutter: stable; /* short and long pages keep the same width */
+}
 
 body {
     max-width: 66rem;
@@ -62,18 +65,26 @@ h1 { font-size: clamp(1.5rem, 7vw, 2.5rem); line-height: 1.2; white-space: pre; 
 #dna-text span { transition: color .3s ease-in-out; }
 #dna-text [class^=nucleotide] { display: inline-flex; justify-content: center; }
 
-/* Tiles */
+/* Layout: category tiles in a column on the left, the open section (or, at home, the art) on the right */
+
+body {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    column-gap: 3rem;
+    align-items: start;
+}
+header { grid-column: 1 / -1; }
 
 nav {
+    position: sticky;
+    top: 1.5rem;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
+    gap: .75rem;
 }
 
 nav a {
-    min-height: clamp(7rem, 24vw, 13rem);
-    padding: 1.25rem;
-    font-size: 1rem;
+    padding: .85rem 1rem;
+    font-size: .875rem;
     border: 2px solid color-mix(in srgb, var(--accent) 50%, var(--bg));
     border-radius: 4px;
     color: var(--text);
@@ -93,7 +104,7 @@ nav a[aria-current] {
     nav a[aria-current] { animation: none; }
 }
 
-/* Sections: only the one named in the URL shows */
+/* Sections: only the one named in the URL shows; with none open, the art shows */
 
 main, section { display: none; }
 
@@ -103,38 +114,47 @@ section:target {
     scroll-margin-top: 100rem;
 }
 
-/* With a section open, the tiles move to a column on its left */
 body:has(section:target) {
-    display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr);
-    column-gap: 3rem;
-    align-items: start;
-
-    header { grid-column: 1 / -1; }
     main { display: block; }
-
-    nav {
-        position: sticky;
-        top: 1.5rem;
-        grid-template-columns: 1fr;
-        gap: .75rem;
-    }
-    nav a { min-height: 0; padding: .85rem 1rem; font-size: .875rem; }
+    .art { display: none; }
 }
+
+/* Home art (art.js): a square dish, as large as fits, with the reset button beside it */
+.art {
+    display: grid;
+    grid-template-columns: minmax(0, 70vh) max-content;
+    column-gap: 1.25rem;
+    align-items: end;
+}
+.art canvas { display: block; width: 100%; aspect-ratio: 1; }
+.art figcaption, .art button {
+    font: 700 .6875rem/1.4 "iA Writer Quattro", ui-monospace, monospace;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+.art figcaption { grid-area: 2 / 1; margin-top: .75rem; color: var(--muted); }
+.art button {
+    grid-area: 1 / 2;
+    padding: .5rem .8rem;
+    border: 2px solid var(--line);
+    border-radius: 4px;
+    transition: border-color .2s;
+}
+.art button:hover { border-color: var(--muted); }
 
 /* Too narrow for a side column: tiles sit two by two above the section */
 @media (max-width: 44rem) {
-    body { padding: 1.5rem 1.25rem; }
-    header { margin-bottom: 1.25rem; }
-
-    body:has(section:target) {
+    body {
+        padding: 1.5rem 1.25rem;
         grid-template-columns: minmax(0, 1fr);
         row-gap: 1.75rem;
-
-        header { margin-bottom: 0; }
-        nav { position: static; grid-template-columns: 1fr 1fr; }
-        nav a { padding: .6rem .85rem; }
     }
+    header { margin-bottom: 0; }
+    nav { position: static; grid-template-columns: 1fr 1fr; }
+    nav a { padding: .6rem .85rem; }
+
+    .art { grid-template-columns: minmax(0, 1fr); }
+    .art button { grid-area: 3 / 1; justify-self: start; margin-top: .75rem; }
 }
 
 h2 {
@@ -207,4 +227,5 @@ dialog img { view-transition-name: photo; }
 
 article + article { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--line); }
 article h3 { margin-top: 0; font-size: 1.3125rem; }
+article img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
 time { display: block; margin-bottom: .75rem; color: var(--muted); font-size: 1rem; }
