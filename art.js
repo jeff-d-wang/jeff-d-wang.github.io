@@ -21,42 +21,142 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const clamp01 = x => Math.max(0, Math.min(1, x));
 
-// Each starts with 16 seeds of radius r (or `seeds`), and the pointer adds more. `drops` is the chance per frame of
-// another. `steps` is the speed, in time steps per frame (12 if not given). At 12, flicker flashes more than 3 times
-// a second (WCAG 2.3.1).
+// Each grows from `seeds` spots (16) of radius r cells, within `reach` (.12) of the middle; .5 is the edge of the square
+// that .art lays out. `steps` is its speed, in time steps per frame, and `zoom` (1) its size. They're tuned together so
+// that every pattern covers a page in about as long as holes, 22 seconds. Check changes to moving ones for flashing:
+// 3 times a second is the limit (WCAG 2.3.1), which flicker passes at 12 steps.
 const PATTERNS = [
     // Gray–Scott: feed rate f and kill rate k pick the pattern. Seeds smaller than r die out (worms need big ones).
     // Solo ones stay out of blends.
-    { name: 'coral', f: .0545, k: .062, r: 3 },
-    { name: 'mitosis', f: .0367, k: .0649, r: 3 },
-    { name: 'worms', f: .078, k: .061, r: 5, solo: true },
-    { name: 'maze', f: .029, k: .057, r: 3 },
-    { name: 'holes', f: .039, k: .058, r: 3 },
-    { name: 'fingerprints', f: .037, k: .06, r: 3, steps: 9 },
-    { name: 'flicker', f: .022, k: .059, r: 3, solo: true, steps: 4.2 },
-    { name: 'drift', f: .014, k: .054, r: 3, solo: true, steps: 7.2 },
-    { name: 'writhe', f: .018, k: .051, r: 3, solo: true, steps: 3.6 },
-    { name: 'cells', f: .082, k: .059, r: 6, solo: true },
-    { name: 'blend', r: 4, seeds: 40, steps: 9 },
-    // FitzHugh–Nagumo waves, in Barkley's form: diffusion d, time step dt, recovery rate e (higher makes thinner waves)
-    { name: 'spirals', d: .4, dt: .05, e: .16, r: 5, seeds: 8, curl: true, steps: 2.4 },
-    { name: 'rain', d: .15, dt: .03, e: .32, r: 5, seeds: 1, drops: 1 / 15, steps: 6 },
+    { name: 'coral', f: .0545, k: .062, r: 3, zoom: 1.2, steps: 8.4 },
+    { name: 'mitosis', f: .028, k: .061, r: 3, zoom: 1.1, steps: 7.2 },
+    { name: 'worms', f: .068, k: .0617, r: 5, solo: true, seeds: 24, reach: .2, zoom: 1.5, steps: 12.7 },
+    { name: 'maze', f: .029, k: .057, r: 3, steps: 4 },
+    { name: 'holes', f: .039, k: .058, r: 3, steps: 4 },
+    { name: 'fingerprints', f: .037, k: .06, r: 3, steps: 5.6 },
+    { name: 'flicker', f: .022, k: .058, r: 3, solo: true, zoom: 1.25, steps: 4.8 },
+    { name: 'drift', f: .014, k: .054, r: 3, solo: true, steps: 5.4 },
+    { name: 'writhe', f: .018, k: .051, r: 3, solo: true, steps: 2.7 },
+    { name: 'cells', f: .08, k: .0594, r: 6, solo: true, seeds: 40, reach: .3, zoom: 1.5, steps: 11.5 },
+    { name: 'blend', r: 4, seeds: 40 }, // two of the others, at their average speed and size
+    // FitzHugh–Nagumo waves, in Barkley's form: diffusion d, time step dt, recovery rate e (higher makes thinner waves).
+    // `drops` is the chance per frame of another seed.
+    { name: 'spirals', d: .4, dt: .05, e: .16, r: 5, seeds: 8, reach: .25, curl: true, zoom: .75, steps: 1.6 },
+    { name: 'rain', d: .15, dt: .03, e: .32, r: 5, seeds: 1, drops: 1 / 15, steps: 2.9 },
 ];
+
+// The math, on a grid of w × h cells: mask is 1 where open and 0 in walls, all around the edge too. Patterns start
+// around mid, or all over if `everywhere`. Uses nothing of the page, so it can also run in a background worker.
+function simulate(pattern, w, h, mask, mid, everywhere) {
+    const { d, dt, e, r, f, k, f2 = f, k2 = k, seeds = 16 } = pattern, n = w * h;
+    let u = new Float32Array(n).fill(dt ? 0 : 1), v = new Float32Array(n), due = 0, taken = 0;
+    const F = new Float32Array(n), K = new Float32Array(n);
+    // A blend goes from f, k to f2, k2 across the page, in a random direction
+    const angle = rand(0, Math.PI * 2), ux = Math.cos(angle), uy = Math.sin(angle);
+    for (let i = 0; i < n; i++) {
+        const t = clamp01(.5 + (i % w / w - .5) * ux + (Math.floor(i / w) / h - .5) * uy);
+        F[i] = f + (f2 - f) * t; K[i] = k + (k2 - k) * t;
+    }
+    // Pairs of a wall cell and the open cell it mirrors
+    let mirrors = [];
+    for (let i = 0; i < n; i++) if (mask[i] < .5) {
+        const o = [1, -1, w, -w, w + 1, w - 1, 1 - w, -1 - w].find(o => mask[i + o] >= .5);
+        if (o) mirrors.push(i, i + o);
+    }
+    mirrors = Int32Array.from(mirrors);
+
+    // Waves start from a spot. Given an angle, it's a piece of wave facing that way with worn-out ground behind it, so its
+    // loose ends curl up into spirals; with a radius of 8 those die out, with 14 they last.
+    const seed = (cx, cy, r, angle) => {
+        for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+            const i = (cy + y) * w + cx + x;
+            if (x * x + y * y > r * r || cx + x < 0 || cx + x >= w || !(mask[i] >= .5)) continue;
+            const ahead = angle === undefined ? 0 : x * Math.cos(angle) + y * Math.sin(angle);
+            if (dt) { u[i] = ahead >= 0 && ahead < 6 ? 1 : 0; if (ahead < 0) v[i] = .45; }
+            else { u[i] = .5; v[i] = rand(.25, .35); }
+        }
+    };
+    const drop = () => {
+        const x = Math.floor(everywhere ? rand(0, w) : mid.x + rand(-mid.reach, mid.reach));
+        const y = Math.floor(everywhere ? rand(0, h) : mid.y + rand(-mid.reach, mid.reach)), i = y * w + x;
+        // Rain lands only where the last wave has worn off; elsewhere it would break into spirals that take over
+        if (dt && [0, -10, 10, -10 * w, 10 * w].some(o => v[i + o] > .1)) return;
+        if (pattern.curl) seed(x, y, 14, rand(0, Math.PI * 2));
+        else seed(x, y, r);
+    };
+    for (let i = 0; i < seeds * (everywhere ? n / 2e4 : 1); i++) drop(); // more all over, to be done sooner
+    let u2 = u.slice(), v2 = v.slice();
+
+    return {
+        seed: (x, y) => seed(x, y, r),
+        // Moves on by one frame; returns the time steps taken since the start
+        step(speed) {
+            if (Math.random() < pattern.drops) drop();
+            for (due += speed; taken + 1 <= due; taken++) {
+                for (let k = 0; k < mirrors.length; k += 2) {
+                    u[mirrors[k]] = u[mirrors[k + 1]]; v[mirrors[k]] = v[mirrors[k + 1]];
+                }
+                for (let y = 1; y < h - 1; y++) {
+                    // Per field: the cell, the ones left and right of it, and three sums of the ones above and below. They
+                    // move along the row, so each cell reads 3 new values instead of 9, which halves the time.
+                    let i = y * w + 1;
+                    let ul = u[i - 1], um = u[i], uA = u[i - w - 1] + u[i + w - 1], uB = u[i - w] + u[i + w];
+                    let vl = v[i - 1], vm = v[i], vA = v[i - w - 1] + v[i + w - 1], vB = v[i - w] + v[i + w];
+                    for (const end = i + w - 2; i < end; i++) {
+                        const ur = u[i + 1], uC = u[i - w + 1] + u[i + w + 1];
+                        const vr = v[i + 1], vC = v[i - w + 1] + v[i + w + 1];
+                        if (mask[i] >= .5) {
+                            const lapU = .2 * (ul + ur + uB) + .05 * (uA + uC) - um;
+                            if (dt) {
+                                u2[i] = um + d * lapU + dt * 8 * um * (1 - um) * (um - (vm + .02) / .75);
+                                v2[i] = vm + dt * e * (um - vm);
+                            } else {
+                                const lapV = .2 * (vl + vr + vB) + .05 * (vA + vC) - vm, uvv = um * vm * vm;
+                                u2[i] = um + lapU - uvv + F[i] * (1 - um);
+                                v2[i] = vm + .5 * lapV + uvv - (K[i] + F[i]) * vm;
+                            }
+                        }
+                        ul = um; um = ur; uA = uB; uB = uC;
+                        vl = vm; vm = vr; vA = vB; vB = vC;
+                    }
+                }
+                [u, u2] = [u2, u]; [v, v2] = [v2, v];
+            }
+            return taken;
+        },
+        // Thin parts in the first color, thick parts in the second. Traces under .15 never quite clear between waves and
+        // stripes, and would tint the background, so they aren't drawn.
+        paint(data, c1, c2) {
+            for (let i = 0; i < n; i++) {
+                const val = clamp01(((dt ? u[i] * .9 + v[i] * .3 : v[i] * 3.2) - .15) / .85), p = i * 4;
+                data[p] = c1[0] + (c2[0] - c1[0]) * val;
+                data[p + 1] = c1[1] + (c2[1] - c1[1]) * val;
+                data[p + 2] = c1[2] + (c2[2] - c1[2]) * val;
+                data[p + 3] = val * mask[i] * 235;
+            }
+        },
+    };
+}
+
+// Pixels per cell, before zoom; more on big pages, so they take no longer to cover
+const cellSize = (W, H) => Math.max(2.5, Math.sqrt(W * H / 1.5e5));
+// Time steps per frame that keep frames short on a grid of n cells
+const most = n => 1.2e6 / n;
+
+// Two patterns to blend. Worms is left out: settings between it and the others fill the page solid.
+function blend() {
+    const [a, b] = PATTERNS.filter(p => p.f && !p.solo).sort(() => Math.random() - .5);
+    return {
+        f: a.f, k: a.k, f2: b.f, k2: b.k, title: `${a.name} into ${b.name}`,
+        steps: (a.steps + b.steps) / 2, zoom: ((a.zoom ?? 1) + (b.zoom ?? 1)) / 2,
+    };
+}
+
 function dish(W, H) {
-    // Pixels per cell; more on big pages, so they grow over as fast. The grid has one more cell on every side, always wall.
-    const s = Math.max(2.5, Math.sqrt(W * H / 1.5e5));
-    const w = Math.ceil(W / s) + 2, h = Math.ceil(H / s) + 2, n = w * h;
-    const img = ctx.createImageData(w, h);
-    canvas.width = w - 2; canvas.height = h - 2; // one pixel per cell; the browser smooths it out to full size
-    const F = new Float32Array(n), K = new Float32Array(n), mask = new Float32Array(n); // mask: 1 open, 0 wall
-    let u, v, u2, v2, c1, c2, pattern, frames, taken, mirrors;
+    let s, w, h, grid, img, c1, c2, pattern;
 
-    // The middle of the square where patterns start, and its size, in cells
-    const square = button.getBoundingClientRect(), page = canvas.getBoundingClientRect(), size = square.width / s;
-    const midX = (square.x - page.x) / s + size / 2 + 1, midY = (square.y - page.y) / s + size / 2 + 1;
-
-    // Draws the open area at one pixel per cell, then finds its walls
-    const build = () => {
+    // Draws the open area at one pixel per cell: 1 is open, 0 wall
+    const walls = page => {
         const offCtx = new OffscreenCanvas(w, h).getContext('2d');
         offCtx.setTransform((w - 2) / W, 0, 0, (h - 2) / H, 1, 1);
         offCtx.beginPath();
@@ -85,112 +185,41 @@ function dish(W, H) {
             }
         }
         const { data } = offCtx.getImageData(0, 0, w, h);
-        for (let i = 0; i < n; i++) mask[i] = data[i * 4 + 3] / 255;
-        // Pairs of a wall cell and the open cell it mirrors
-        mirrors = [];
-        for (let i = 0; i < n; i++) if (mask[i] < .5) {
-            const o = [1, -1, w, -w, w + 1, w - 1, 1 - w, -1 - w].find(o => mask[i + o] >= .5);
-            if (o) mirrors.push(i, i + o);
-        }
-        mirrors = Int32Array.from(mirrors);
+        return Float32Array.from({ length: w * h }, (_, i) => data[i * 4 + 3] / 255);
     };
 
-    // Waves start from a spot. Given an angle, it's a piece of wave facing that way with worn-out ground behind it, so its
-    // loose ends curl up into spirals; with a radius of 8 those die out, with 14 they last.
-    const seed = (cx, cy, r, angle) => {
-        for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-            const i = (cy + y) * w + cx + x;
-            if (x * x + y * y > r * r || cx + x < 0 || cx + x >= w || !(mask[i] >= .5)) continue;
-            const ahead = angle === undefined ? 0 : x * Math.cos(angle) + y * Math.sin(angle);
-            if (pattern.dt) { u[i] = ahead >= 0 && ahead < 6 ? 1 : 0; if (ahead < 0) v[i] = .45; }
-            else { u[i] = .5; v[i] = rand(.25, .35); }
-        }
-    };
-    const drop = () => {
-        const reach = size * (circle || pattern.curl ? .3 : .12);
-        const x = Math.floor(still ? rand(0, w) : midX + rand(-reach, reach));
-        const y = Math.floor(still ? rand(0, h) : midY + rand(-reach, reach)), i = y * w + x;
-        // Rain lands only where the last wave has worn off; elsewhere it would break into spirals that take over
-        if (pattern.dt && [0, -10, 10, -10 * w, 10 * w].some(o => v[i + o] > .1)) return;
-        if (pattern.curl) seed(x, y, 14, rand(0, Math.PI * 2));
-        else seed(x, y, pattern.r);
-    };
-
-    const roll = () => {
+    const reset = () => {
         let next = !pattern && PATTERNS.find(p => p.name === address.get('pattern'));
-        while (!next || next === pattern) next = pick(PATTERNS);
-        pattern = next;
-        if (pattern.dt) label.textContent = `FitzHugh–Nagumo · ${pattern.name}`;
-        else if (pattern.f) {
-            F.fill(pattern.f); K.fill(pattern.k);
-            label.textContent = `Gray–Scott · ${pattern.name} · f ${pattern.f} k ${pattern.k}`;
-        } else {
-            // Two patterns blended across the dish in a random direction. Worms is left out:
-            // settings between it and the others fill the dish solid.
-            const [a, b] = PATTERNS.filter(p => p.f && !p.solo).sort(() => Math.random() - .5);
-            const angle = rand(0, Math.PI * 2), ux = Math.cos(angle), uy = Math.sin(angle);
-            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-                const t = clamp01(.5 + (x / w - .5) * ux + (y / h - .5) * uy);
-                F[y * w + x] = a.f + (b.f - a.f) * t;
-                K[y * w + x] = a.k + (b.k - a.k) * t;
-            }
-            label.textContent = `Gray–Scott · ${a.name} into ${b.name}`;
-        }
-        build(); // after the caption changes, as it can be a wall
-        u = new Float32Array(n).fill(pattern.dt ? 0 : 1); v = new Float32Array(n);
-        // A still picture starts all over the page, to be done sooner
-        for (let i = 0; i < (pattern.seeds ?? 16) * (still ? n / 2e4 : 1); i++) drop();
-        u2 = u.slice(); v2 = v.slice(); frames = taken = 0;
+        while (!next || next.name === pattern?.name) next = pick(PATTERNS);
+        pattern = next.name === 'blend' ? { ...next, ...blend() } : next;
+        label.textContent = pattern.dt ? `FitzHugh–Nagumo · ${pattern.name}`
+            : `Gray–Scott · ${pattern.title ?? `${pattern.name} · f ${pattern.f} k ${pattern.k}`}`;
+
+        // The grid has one more cell on every side, always wall
+        s = cellSize(W, H) * (pattern.zoom ?? 1);
+        w = Math.ceil(W / s) + 2; h = Math.ceil(H / s) + 2;
+        img = ctx.createImageData(w, h);
+        const square = button.getBoundingClientRect(), page = canvas.getBoundingClientRect();
+        grid = simulate(pattern, w, h, walls(page), { // walls after the caption, as it's one of them
+            x: (square.x - page.x + square.width / 2) / s + 1,
+            y: (square.y - page.y + square.height / 2) / s + 1,
+            reach: square.width / s * (circle ? .3 : pattern.reach ?? .12),
+        }, still);
         const first = pick(COLORS);
         c1 = rgb(first); c2 = rgb(pick(COLORS.filter(c => c !== first)));
     };
-    roll();
+    reset();
 
     return {
-        reset: roll,
-        // Moves on by one frame; returns the time steps taken since the start
+        reset,
         step() {
-            if (pointer.on) seed(Math.floor(pointer.x / s) + 1, Math.floor(pointer.y / s) + 1, pattern.r);
-            if (Math.random() < pattern.drops) drop();
-            const { d, dt, e } = pattern;
-            const speed = still ? 12 : pattern.steps ?? 12;
-            // ponytail: a whole page runs slower to keep frames short; WebGL would lift this
-            const steps = Math.min(speed, 6e5 / n);
-            for (let step = Math.floor(frames * steps); step < Math.floor((frames + 1) * steps); step++, taken++) {
-                for (let k = 0; k < mirrors.length; k += 2) {
-                    u[mirrors[k]] = u[mirrors[k + 1]]; v[mirrors[k]] = v[mirrors[k + 1]];
-                }
-                for (let i = 0; i < n; i++) {
-                    if (mask[i] < .5) continue;
-                    const lapU = .2 * (u[i - 1] + u[i + 1] + u[i - w] + u[i + w])
-                        + .05 * (u[i - w - 1] + u[i - w + 1] + u[i + w - 1] + u[i + w + 1]) - u[i];
-                    if (dt) {
-                        u2[i] = u[i] + d * lapU + dt * 8 * u[i] * (1 - u[i]) * (u[i] - (v[i] + .02) / .75);
-                        v2[i] = v[i] + dt * e * (u[i] - v[i]);
-                        continue;
-                    }
-                    const lapV = .2 * (v[i - 1] + v[i + 1] + v[i - w] + v[i + w])
-                        + .05 * (v[i - w - 1] + v[i - w + 1] + v[i + w - 1] + v[i + w + 1]) - v[i];
-                    const uvv = u[i] * v[i] * v[i];
-                    u2[i] = u[i] + lapU - uvv + F[i] * (1 - u[i]);
-                    v2[i] = v[i] + .5 * lapV + uvv - (K[i] + F[i]) * v[i];
-                }
-                [u, u2] = [u2, u]; [v, v2] = [v2, v];
-            }
-            frames++;
-            return taken;
+            if (pointer.on) grid.seed(Math.floor(pointer.x / s) + 1, Math.floor(pointer.y / s) + 1);
+            return grid.step(Math.min(still ? 12 : pattern.steps, most(w * h)));
         },
         draw() {
-            // Thin parts in the first color, thick parts in the second. Traces under .15 never quite clear between waves and
-            // stripes, and would tint the background, so they aren't drawn.
-            for (let i = 0; i < n; i++) {
-                const val = clamp01(((pattern.dt ? u[i] * .9 + v[i] * .3 : v[i] * 3.2) - .15) / .85), p = i * 4;
-                img.data[p] = c1[0] + (c2[0] - c1[0]) * val;
-                img.data[p + 1] = c1[1] + (c2[1] - c1[1]) * val;
-                img.data[p + 2] = c1[2] + (c2[2] - c1[2]) * val;
-                img.data[p + 3] = val * mask[i] * 235;
-            }
-            ctx.putImageData(img, -1, -1);
+            grid.paint(img.data, c1, c2);
+            if (canvas.width !== w - 2 || canvas.height !== h - 2) { canvas.width = w - 2; canvas.height = h - 2; }
+            ctx.putImageData(img, -1, -1); // one pixel per cell; the browser smooths it out to full size
         },
     };
 }
