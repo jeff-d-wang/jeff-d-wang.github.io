@@ -117,30 +117,39 @@ section:target {
 
 body:has(section:target) {
     main { display: block; }
-    .art { display: none; }
+    .art { position: fixed; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; } /* fixed: takes no room */
 }
 
-/* Home art (art.js): a square dish, as large as fits, with its caption and the reset button below */
+/* Home art (art.js): covers the page, behind everything else, and fades away when a section opens. The figure itself is
+   a square, as large as fits, whose middle is where patterns start. */
+html { position: relative; min-height: 100%; }
+header, nav, main, .art figcaption { z-index: 1; }
+header, nav, .art figcaption { pointer-events: none; } /* the art takes clicks and hovers around the links */
+header a, nav a { pointer-events: auto; }
+
 .art {
     display: grid;
-    grid-template-columns: minmax(0, min(70vh, 100vh - 16rem)); /* 16rem: everything above and below the dish */
+    grid-template-columns: minmax(0, min(70vh, 100vh - 13rem)); /* 13rem: everything above and below the square */
+    transition: opacity .8s, visibility .8s;
 }
-.art canvas { display: block; width: 100%; aspect-ratio: 1; }
-.art figcaption, .art button {
-    font: 700 .6875rem/1.4 "iA Writer Quattro", ui-monospace, monospace;
+.art button { aspect-ratio: 1; -webkit-tap-highlight-color: transparent; }
+.art canvas { position: absolute; top: 0; left: 0; }
+.art figcaption {
+    position: absolute;
+    left: calc(max(0px, (100% - 66rem) / 2) + 1.5rem); /* in line with the name and tiles */
+    bottom: 3rem;
+    font: 700 clamp(.5rem, 2.8vw, .875rem)/1.4 "iA Writer Quattro", ui-monospace, monospace;
+    white-space: nowrap; /* art.js expects one line */
     letter-spacing: .06em;
     text-transform: uppercase;
 }
-.art figcaption { margin-top: .75rem; color: var(--muted); }
-.art button {
-    justify-self: start;
-    margin-top: .75rem;
-    padding: .5rem .8rem;
-    border: 2px solid var(--line);
-    border-radius: 4px;
-    transition: border-color .2s;
-}
-.art button:hover { border-color: var(--muted); }
+
+/* index.html?circle: the art stays in a round dish in the square, with its caption below */
+.circle .art button { position: relative; border-radius: 50%; }
+.circle .art canvas { mask: radial-gradient(closest-side, black 95%, transparent); }
+.circle .art figcaption { position: static; margin-top: .75rem; }
+.circle body:has(section:target) .art { position: static; height: 0; } /* fades where it is */
+.circle :is(main, .art) { grid-area: 2 / 2; }
 
 /* Too narrow for a side column: tiles sit two by two above the section */
 @media (max-width: 44rem) {
@@ -153,7 +162,9 @@ body:has(section:target) {
     nav { position: static; grid-template-columns: 1fr 1fr; }
     nav a { padding: .6rem .85rem; }
 
+    .circle :is(main, .art) { grid-area: 3 / 1; }
     .art { grid-template-columns: minmax(0, 1fr); }
+    .art figcaption { left: 1.25rem; bottom: 1.5rem; }
 }
 
 h2 {
