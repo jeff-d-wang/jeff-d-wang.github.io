@@ -82,21 +82,42 @@ function animate(update) {
 }
 const decoded = img => img.decode().catch(() => {}); // wait for the new photo before animating to it
 
-// About: each click shows the next photo of an order shuffled on load
+// About: starts with the same photo, then goes around the rest in an order shuffled on load. It moves on every
+// 5 seconds, but holds still under the pointer or keyboard focus, and for visitors who ask for reduced motion.
+// A click skips ahead.
+const FIRST = '2026-02-14-dl.jpg';
 function portrait(button) {
-    const images = shuffled(PHOTOS.about).map(photo => photoImage('about', photo, 'small/'));
+    const photos = shuffled(PHOTOS.about).sort((a, b) => (b.file === FIRST) - (a.file === FIRST));
+    const images = photos.map(photo => photoImage('about', photo, 'small/'));
     button.disabled = images.length < 2;
-    let i = 0;
-    const show = () => {
-        button.replaceChildren(images[i]);
+    if (!images.length) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let i, timer;
+
+    const go = to => {
+        i = to % images.length;
         images[(i + 1) % images.length].loading = 'eager'; // have the next one ready
-        return decoded(images[i]);
+        clearInterval(timer);
+        timer = setInterval(() => {
+            const open = location.hash === '#about' && !document.hidden;
+            if (open && !button.disabled && !reduced.matches && !button.matches(':hover, :focus-visible')) next(1000);
+        }, 5000);
+        return images[i];
     };
-    button.addEventListener('click', () => animate(() => {
-        i = (i + 1) % images.length;
-        return show();
-    }));
-    if (images.length) show();
+    // Fades in over the old photo. Not animate(): that freezes the whole page, so a timer would keep blocking clicks.
+    const next = async fade => {
+        const img = go(i + 1);
+        await decoded(img);
+        if (img !== images[i]) return; // already moved on
+        button.append(img);
+        await img.animate({ opacity: [0, 1] }, reduced.matches ? 0 : fade).finished;
+        if (img === images[i]) button.replaceChildren(img);
+    };
+    const start = () => button.replaceChildren(go(0));
+
+    button.addEventListener('click', () => next(250));
+    addEventListener('hashchange', start); // so About opens on the first photo each time
+    start();
 }
 portrait(document.querySelector('.portrait'));
 
