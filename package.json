@@ -1,0 +1,22 @@
+{
+  "name": "jeff-d-wang.github.io",
+  "version": "1.0.0",
+  "main": "art.js",
+  "scripts": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jeff-d-wang/jeff-d-wang.github.io.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/jeff-d-wang/jeff-d-wang.github.io/issues"
+  },
+  "homepage": "https://github.com/jeff-d-wang/jeff-d-wang.github.io#readme",
+  "description": "",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12"
+  }
+}
