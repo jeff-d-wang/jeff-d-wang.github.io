@@ -89,6 +89,30 @@ test('patterns grow over the page and around the tiles, name and caption', async
     expect(caption).toBeLessThan(.1);
 });
 
+test('the cursor cuts cells, without gaps', async ({ page }) => {
+    test.slow(); // simulates a whole page
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.goto('http://site/index.html?pattern=cells');
+    await page.waitForFunction(() => sim);
+    // Share of pixels drawn along a line from (400, 300) to (800, 300)
+    const drawn = () => page.evaluate(() => {
+        sim.draw();
+        const canvas = document.querySelector<HTMLCanvasElement>('.art canvas')!, copy = new OffscreenCanvas(400, 1).getContext('2d')!;
+        copy.drawImage(canvas, -400, -300, canvas.clientWidth, canvas.clientHeight);
+        return copy.getImageData(0, 0, 400, 1).data.filter((a, i) => i % 4 === 3 && a > 20).length / 400;
+    });
+    await page.evaluate(() => { while (sim.step() < 4000); });
+    expect(await drawn()).toBeGreaterThan(.2);
+    await page.evaluate(() => {
+        // offsetX and offsetY count from the canvas, which covers the page
+        for (const x of [400, 800]) {
+            document.querySelector('.art canvas')!.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: 300, bubbles: true }));
+            sim.step();
+        }
+    });
+    expect(await drawn()).toBeLessThan(.05);
+});
+
 test('the art fades away when a section opens, and is still there after', async ({ page }) => {
     await page.goto('http://site/index.html');
     const caption = page.locator('.art figcaption'), art = page.locator('.art');

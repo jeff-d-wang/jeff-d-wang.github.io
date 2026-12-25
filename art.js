@@ -37,19 +37,26 @@ const PATTERNS = [
     { name: 'flicker', f: .022, k: .058, r: 3, solo: true, zoom: 1.25, steps: 4.8 },
     { name: 'drift', f: .014, k: .054, r: 3, solo: true, steps: 5.4 },
     { name: 'writhe', f: .018, k: .051, r: 3, solo: true, steps: 2.7 },
-    { name: 'cells', f: .08, k: .0594, r: 6, solo: true, seeds: 40, reach: .3, zoom: 1.5, steps: 11.5 },
+    // Tiny cells that open into bubbles and press together. New ones keep appearing, `grow` grid cells further out each
+    // time step, but ever fewer: a third as many after `spawn` steps. In all there are up to `seeds` per 20,000 grid
+    // cells. Each needs `room` grid cells free around it: with less, some get squeezed into worms; with more, bubbles grow
+    // so large that they fold into a maze. The cursor cuts them, and they slowly grow back.
+    { name: 'cells', f: .06, k: .063, r: 4, solo: true, cut: true, seeds: 60, spawn: 2000, grow: .06, room: 18, steps: 2.4 },
     { name: 'blend', r: 4, seeds: 40 }, // two of the others, at their average speed and size
     // FitzHugh–Nagumo waves, in Barkley's form: diffusion d, time step dt, recovery rate e (higher makes thinner waves).
     // `drops` is the chance per frame of another seed.
     { name: 'spirals', d: .4, dt: .05, e: .16, r: 5, seeds: 8, reach: .25, curl: true, zoom: .75, steps: 1.6 },
     { name: 'rain', d: .15, dt: .03, e: .32, r: 5, seeds: 1, drops: 1 / 15, steps: 2.9 },
+    // Off for now. Caustics, the net of light on the bottom of a pool: water `depth` deep, stirred by ripples of radius r.
+    // `grow` is how many cells further out the stirring gets each time step.
+    // { name: 'caustics', depth: 40, r: 10, seeds: 0, grow: .17, zoom: .8, steps: 1.25 },
 ];
 
 // The math, on a grid of w × h cells: mask is 1 where open and 0 in walls, all around the edge too. Patterns start
 // around mid, or all over if `everywhere`. Uses nothing of the page, so it can also run in a background worker.
 function simulate(pattern, w, h, mask, mid, everywhere) {
-    const { d, dt, e, r, f, k, f2 = f, k2 = k, seeds = 16 } = pattern, n = w * h;
-    let u = new Float32Array(n).fill(dt ? 0 : 1), v = new Float32Array(n), due = 0, taken = 0;
+    const { d, dt, e, r, f, k, f2 = f, k2 = k, seeds = 16, depth, grow, spawn, room } = pattern, n = w * h;
+    let u = new Float32Array(n).fill(dt || depth ? 0 : 1), v = new Float32Array(n), due = 0, taken = 0;
     const F = new Float32Array(n), K = new Float32Array(n);
     // A blend goes from f, k to f2, k2 across the page, in a random direction
     const angle = rand(0, Math.PI * 2), ux = Math.cos(angle), uy = Math.sin(angle);
@@ -64,7 +71,16 @@ function simulate(pattern, w, h, mask, mid, everywhere) {
         if (o) mirrors.push(i, i + o);
     }
     mirrors = Int32Array.from(mirrors);
+    const reflect = () => {
+        for (let k = 0; k < mirrors.length; k += 2) { u[mirrors[k]] = u[mirrors[k + 1]]; v[mirrors[k]] = v[mirrors[k + 1]]; }
+    };
 
+    const cut = (cx, cy) => {
+        for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+            const i = (cy + y) * w + cx + x;
+            if (x * x + y * y <= r * r && cx + x >= 0 && cx + x < w && mask[i] >= .5) { u[i] = 1; v[i] = 0; }
+        }
+    };
     // Waves start from a spot. Given an angle, it's a piece of wave facing that way with worn-out ground behind it, so its
     // loose ends curl up into spirals; with a radius of 8 those die out, with 14 they last.
     const seed = (cx, cy, r, angle) => {
@@ -84,18 +100,73 @@ function simulate(pattern, w, h, mask, mid, everywhere) {
         if (pattern.curl) seed(x, y, 14, rand(0, Math.PI * 2));
         else seed(x, y, r);
     };
-    for (let i = 0; i < seeds * (everywhere ? n / 2e4 : 1); i++) drop(); // more all over, to be done sooner
+    // Another cell, mostly near the middle at first; tries again if there's no room
+    const sprout = () => {
+        const gap = room + (everywhere ? 8 : 0); // all at once, the others haven't grown yet
+        for (let tries = 0; tries < 30; tries++) {
+            const angle = rand(0, Math.PI * 2), far = -Math.log(Math.random()) * (mid.reach + taken * grow);
+            const x = Math.round(everywhere ? rand(0, w) : mid.x + far * Math.cos(angle));
+            const y = Math.round(everywhere ? rand(0, h) : mid.y + far * Math.sin(angle));
+            let free = x > 0 && x < w - 1 && mask[y * w + x] >= .5;
+            for (let b = -gap; b <= gap; b += 6) for (let a = -gap; a <= gap; a += 6) if (v[(y + b) * w + x + a] > .1) free = false;
+            if (free) return seed(x, y, r);
+        }
+    };
+    // Water: u is its height and v how fast that rises. Pushes it up or down in a soft round spot.
+    const push = (cx, cy, r, force) => {
+        const far = Math.ceil(r * 2.5);
+        for (let y = Math.max(1, cy - far); y <= Math.min(h - 2, cy + far); y++)
+            for (let x = Math.max(1, cx - far); x <= Math.min(w - 2, cx + far); x++)
+                v[y * w + x] += force * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r));
+    };
+    // Many small random pushes add up to ripples from all sides
+    const stir = () => {
+        const reach = everywhere ? Infinity : mid.reach + taken * grow;
+        for (let due = n * 4e-5; Math.random() < due; due--) {
+            const x = Math.floor(rand(0, w)), y = Math.floor(rand(0, h));
+            if (Math.hypot(x - mid.x, y - mid.y) < reach) push(x, y, r * rand(.7, 1.5), Math.random() < .5 ? -.05 : .05);
+        }
+    };
+    // Light is bent towards the crests around it, and lands that far off on the bottom, shared by the 4 cells there. Two
+    // beams per cell, from its middle and its corner: with one, stretched light shows gaps.
+    const light = new Float32Array(depth ? n : 0), glow = light.slice();
+    const land = (x, y) => {
+        if (!(x >= 1 && y >= 1 && x < w - 2 && y < h - 2)) return;
+        const left = x | 0, top = y | 0, fx = (x - left) / 2, fy = y - top, i = top * w + left;
+        light[i] += (.5 - fx) * (1 - fy); light[i + 1] += fx * (1 - fy);
+        light[i + w] += (.5 - fx) * fy; light[i + w + 1] += fx * fy;
+    };
+    const shine = () => {
+        reflect();
+        light.fill(0);
+        const bend = depth / 2;
+        for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) if (mask[i] >= .5) {
+            const here = u[i], right = u[i + 1], below = u[i + w], across = u[i + w + 1];
+            land(x + bend * (right - u[i - 1]), y + bend * (below - u[i - w]));
+            land(x + .5 + bend * (right + across - here - below), y + .5 + bend * (below + across - here - right));
+        }
+        // What's drawn is how far it's above the usual amount of 1, averaged with the cells around to even it out. Sums of
+        // three cells above each other move along, as in step().
+        for (let i = w, a = 0, b = 0; i < n - w; i++) {
+            const c = light[i - w] + 2 * light[i] + light[i + w], extra = (a + 2 * b + c) / 16 - 1;
+            glow[i - 1] = extra > 0 ? 1 - Math.exp(-.9 * extra) : 0;
+            a = b; b = c;
+        }
+    };
+
+    const all = seeds * n / 2e4;
+    for (let i = 0; i < (everywhere ? all : spawn ? 0 : seeds); i++) spawn ? sprout() : drop(); // more all over, to be done sooner
     let u2 = u.slice(), v2 = v.slice();
 
     return {
-        seed: (x, y) => seed(x, y, r),
+        touch: (x, y) => pattern.cut ? cut(x, y) : depth ? push(x, y, r / 2, -.1) : seed(x, y, r),
         // Moves on by one frame; returns the time steps taken since the start
         step(speed) {
             if (Math.random() < pattern.drops) drop();
             for (due += speed; taken + 1 <= due; taken++) {
-                for (let k = 0; k < mirrors.length; k += 2) {
-                    u[mirrors[k]] = u[mirrors[k + 1]]; v[mirrors[k]] = v[mirrors[k + 1]];
-                }
+                if (depth) stir();
+                if (spawn && !everywhere && Math.random() < all / spawn * Math.exp(-taken / spawn)) sprout();
+                reflect();
                 for (let y = 1; y < h - 1; y++) {
                     // Per field: the cell, the ones left and right of it, and three sums of the ones above and below. They
                     // move along the row, so each cell reads 3 new values instead of 9, which halves the time.
@@ -107,7 +178,11 @@ function simulate(pattern, w, h, mask, mid, everywhere) {
                         const vr = v[i + 1], vC = v[i - w + 1] + v[i + w + 1];
                         if (mask[i] >= .5) {
                             const lapU = .2 * (ul + ur + uB) + .05 * (uA + uC) - um;
-                            if (dt) {
+                            if (depth) {
+                                const lapV = .2 * (vl + vr + vB) + .05 * (vA + vC) - vm;
+                                v2[i] = vm * .996 + .3 * lapU + .1 * lapV - 1e-4 * um; // they die down, small ones first
+                                u2[i] = um + v2[i];
+                            } else if (dt) {
                                 u2[i] = um + d * lapU + dt * 8 * um * (1 - um) * (um - (vm + .02) / .75);
                                 v2[i] = vm + dt * e * (um - vm);
                             } else {
@@ -127,8 +202,10 @@ function simulate(pattern, w, h, mask, mid, everywhere) {
         // Thin parts in the first color, thick parts in the second. Traces under .15 never quite clear between waves and
         // stripes, and would tint the background, so they aren't drawn.
         paint(data, c1, c2) {
+            if (depth) shine();
             for (let i = 0; i < n; i++) {
-                const val = clamp01(((dt ? u[i] * .9 + v[i] * .3 : v[i] * 3.2) - .15) / .85), p = i * 4;
+                const amount = depth ? glow[i] : dt ? u[i] * .9 + v[i] * .3 : v[i] * 3.2;
+                const val = clamp01((amount - .15) / .85), p = i * 4;
                 data[p] = c1[0] + (c2[0] - c1[0]) * val;
                 data[p + 1] = c1[1] + (c2[1] - c1[1]) * val;
                 data[p + 2] = c1[2] + (c2[2] - c1[2]) * val;
@@ -153,7 +230,7 @@ function blend() {
 }
 
 function dish(W, H) {
-    let s, w, h, grid, img, c1, c2, pattern;
+    let s, w, h, grid, img, c1, c2, pattern, from;
 
     // Draws the open area at one pixel per cell: 1 is open, 0 wall
     const walls = page => {
@@ -192,7 +269,7 @@ function dish(W, H) {
         let next = !pattern && PATTERNS.find(p => p.name === address.get('pattern'));
         while (!next || next.name === pattern?.name) next = pick(PATTERNS);
         pattern = next.name === 'blend' ? { ...next, ...blend() } : next;
-        label.textContent = pattern.dt ? `FitzHugh–Nagumo · ${pattern.name}`
+        label.textContent = pattern.depth ? `Wave equation · ${pattern.name}` : pattern.dt ? `FitzHugh–Nagumo · ${pattern.name}`
             : `Gray–Scott · ${pattern.title ?? `${pattern.name} · f ${pattern.f} k ${pattern.k}`}`;
 
         // The grid has one more cell on every side, always wall
@@ -205,6 +282,7 @@ function dish(W, H) {
             y: (square.y - page.y + square.height / 2) / s + 1,
             reach: square.width / s * (circle ? .3 : pattern.reach ?? .12),
         }, still);
+        from = null;
         const first = pick(COLORS);
         c1 = rgb(first); c2 = rgb(pick(COLORS.filter(c => c !== first)));
     };
@@ -213,7 +291,13 @@ function dish(W, H) {
     return {
         reset,
         step() {
-            if (pointer.on) grid.seed(Math.floor(pointer.x / s) + 1, Math.floor(pointer.y / s) + 1);
+            const to = pointer.on && { x: Math.floor(pointer.x / s) + 1, y: Math.floor(pointer.y / s) + 1 };
+            if (to) {
+                // A cut has no gaps, however fast the cursor moves
+                const { x, y } = pattern.cut && from || to, far = Math.ceil(Math.hypot(to.x - x, to.y - y)) || 1;
+                for (let i = 1; i <= far; i++) grid.touch(Math.round(x + (to.x - x) * i / far), Math.round(y + (to.y - y) * i / far));
+            }
+            from = to;
             return grid.step(Math.min(still ? 12 : pattern.steps, most(w * h)));
         },
         draw() {
